@@ -27,6 +27,8 @@ const RARITY_LABELS = {
   blue: "ไม่ธรรมดา",
   grey: "ทั่วไป",
 };
+const FAUNA_CATEGORIES = new Set(["fish", "bug", "shore"]);
+const RARITY_ORDER = new Map([["grey", 0], ["blue", 1], ["purple", 2], ["gold", 3]]);
 
 let wikiCache = null;
 let wikiRefreshPromise = null;
@@ -874,11 +876,18 @@ export function queryEncyclopedia(
           return hay.includes(q);
         });
 
+  const ordered = FAUNA_CATEGORIES.has(cat)
+    ? [...filtered].sort(
+        (a, b) => (RARITY_ORDER.get(a.rarity) ?? RARITY_ORDER.size)
+          - (RARITY_ORDER.get(b.rarity) ?? RARITY_ORDER.size),
+      )
+    : filtered;
+
   const totalItems = filtered.length;
   const totalPages = Math.max(1, Math.ceil(totalItems / pageSize));
   const safePage = Math.min(Math.max(1, Number(page) || 1), totalPages);
   const start = (safePage - 1) * pageSize;
-  const items = filtered.slice(start, start + pageSize);
+  const items = ordered.slice(start, start + pageSize);
 
   return {
     category: cat,
