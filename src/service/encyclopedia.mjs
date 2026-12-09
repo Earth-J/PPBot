@@ -4,34 +4,22 @@ import { fileURLToPath } from "node:url";
 
 import {
   GAMETA_BASE_URL,
-  TIME_ICON_PATHS,
   WIKI_CATEGORIES,
   WIKI_GROUPS,
   normalizeWikiCategory,
-  wikiAssetUrl,
 } from "../constants.mjs";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 export const WIKI_SNAPSHOT_PATH = resolve(__dirname, "../../data/encyclopedia-snapshot.json");
 const WIKI_DETAIL_CACHE_DIR = resolve(__dirname, "../../data/wiki-details-cache");
 
-const WIKI_TTL_MS = 6 * 60 * 60 * 1000; // 6 hours
 const DETAIL_CACHE_TTL_MS =
   Math.max(1, Number(process.env.WIKI_PANEL_TTL_HOURS || 24)) * 60 * 60 * 1000; // 24 hours
 const FETCH_TIMEOUT_MS = 15_000;
 
-const SEASONS_TH = ["ใบไม้ผลิ", "ร้อน", "ใบไม้ร่วง", "หนาว"];
-const RARITY_LABELS = {
-  gold: "พิเศษ",
-  purple: "หายาก",
-  blue: "ไม่ธรรมดา",
-  grey: "ทั่วไป",
-};
 const FAUNA_CATEGORIES = new Set(["fish", "bug", "shore"]);
 const RARITY_ORDER = new Map([["grey", 0], ["blue", 1], ["purple", 2], ["gold", 3]]);
 
-let wikiCache = null;
-let wikiRefreshPromise = null;
 const detailMemCache = new Map();
 const detailInFlight = new Map();
 
@@ -42,401 +30,6 @@ async function fetchText(url) {
   });
   if (!res.ok) throw new Error(`HTTP ${res.status} fetching ${url}`);
   return res.text();
-}
-
-async function importJsChunk(chunkFile) {
-  const code = await fetchText(`${GAMETA_BASE_URL}/_nuxt/${chunkFile}`);
-  const b64 = Buffer.from(code, "utf8").toString("base64");
-  const mod = await import(`data:text/javascript;base64,${b64}`);
-  return mod.default ?? Object.values(mod)[0];
-}
-
-async function discoverWikiChunkMap() {
-  const html = await fetchText(`${GAMETA_BASE_URL}/th/fish/`);
-  const scripts = [
-    ...new Set([...html.matchAll(/\/petit-planet\/_nuxt\/([^"'\s<>]+\.js)/g)].map((m) => m[1])),
-  ];
-
-  for (const script of scripts) {
-    const code = await fetchText(`${GAMETA_BASE_URL}/_nuxt/${script}`);
-    if (!code.includes("../data/th/fauna.json")) continue;
-
-    const map = {};
-    const regex =
-      /["'`]\.\.\/data\/((?:th\/)?(?:fauna|crops|flowers|recipes|furniture|clothes|outfits|materials)\.json)["'`]\s*:\s*\(\)\s*=>\s*[^(]+\(\(\)\s*=>\s*import\(["'`]\.\/([^"'`]+)["'`]\)/g;
-    for (const m of code.matchAll(regex)) {
-      map[m[1]] = m[2];
-    }
-    if (Object.keys(map).length >= 8) {
-      return map;
-    }
-  }
-
-  throw new Error("ไม่พบไฟล์รายการข้อมูลดัชนีจาก gameta.gg");
-}
-
-function normalizeRarity(tag, fallbackLabel = "") {
-  const t = String(tag ?? "").toLowerCase();
-  if (t === "gold" || t === "purple" || t === "blue" || t === "grey") {
-    return { rarity: t, rarityLabel: fallbackLabel || RARITY_LABELS[t] };
-  }
-  return { rarity: "grey", rarityLabel: fallbackLabel || RARITY_LABELS.grey };
-}
-
-function buildNameLookup(baseObj, extractor) {
-  const map = new Map();
-  try {
-    for (const [key, name] of extractor(baseObj)) {
-      if (key && name) map.set(String(key), String(name));
-    }
-  } catch {
-    // Ignore optional English lookup failures
-  }
-  return map;
-}
-
-function normalizeAllEncyclopediaData(thDatasets, enDatasets) {
-  const entries = [];
-  const catMetaById = new Map(WIKI_CATEGORIES.map((c) => [c.id, c]));
-
-  // 1. Fauna: fish, bug, shore
-  const enFauna = buildNameLookup(enDatasets.fauna, (d) => {
-    const out = [];
-    for (const kindObj of Object.values(d?.kinds ?? {})) {
-      for (const grp of kindObj?.groups ?? []) {
-        for (const item of grp?.list ?? []) {
-          out.push([item.slug, item.name]);
-        }
-      }
-    }
-    return out;
-  });
-
-  for (const kindKey of ["fish", "bug", "shore"]) {
-    const kindObj = thDatasets.fauna?.kinds?.[kindKey];
-    const catMeta = catMetaById.get(kindKey);
-    if (!kindObj || !catMeta) continue;
-
-    for (const group of kindObj.groups ?? []) {
-      for (const item of group.list ?? []) {
-        const { rarity, rarityLabel } = normalizeRarity(item.tag);
-        const seasons = Array.isArray(item.sea)
-          ? item.sea.map((on, idx) => ({ name: SEASONS_TH[idx], active: Boolean(on) }))
-          : SEASONS_TH.map((name) => ({ name, active: true }));
-        const activeSeasonCount = seasons.filter((s) => s.active).length;
-        const seasonShort =
-          activeSeasonCount === 4
-            ? "ทั้งปี"
-            : seasons
-                .filter((s) => s.active)
-                .map((s) => s.name)
-                .join("/");
-        const tk = item.tk || (item.time === "กลางวัน" ? "day" : item.time === "กลางคืน" ? "night" : "all");
-
-        entries.push({
-          uid: `${kindKey}:${item.slug}`,
-          slug: item.slug,
-          webUrl: `${GAMETA_BASE_URL}/th/${catMeta.webPath}/${item.slug}/`,
-          cat: kindKey,
-          groupLabel: catMeta.group,
-          catLabel: catMeta.label,
-          emojiName: catMeta.emojiName,
-          nameTh: item.name,
-          nameEn: enFauna.get(item.slug) ?? "",
-          subGroup: group.head ?? catMeta.label,
-          iconUrl: wikiAssetUrl(item.icon),
-          rarity,
-          rarityLabel,
-          price: Number(item.price ?? 0),
-          priceText: Number(item.price ?? 0) > 0 ? String(item.price) : "",
-          badgeText: `${item.time || "ทั้งวัน"} • ${seasonShort}`,
-          timeKey: tk, // "all" | "day" | "night"
-          timeLabel: item.time || "ทั้งวัน",
-          timeIconPath: item.timePic || TIME_ICON_PATHS[tk] || TIME_ICON_PATHS.all,
-          details: {
-            habitat: group.head ?? "-",
-            time: item.time ?? "ทั้งวัน",
-            timeKey: tk,
-            seasons,
-            price: Number(item.price ?? 0),
-          },
-        });
-      }
-    }
-  }
-
-  // 2. Crops
-  const enCrops = buildNameLookup(enDatasets.crops, (d) =>
-    (d?.groups ?? []).flatMap((g) => (g.list ?? []).map((it) => [it.slug, it.name])),
-  );
-  const cropMeta = catMetaById.get("crops");
-  for (const group of thDatasets.crops?.groups ?? []) {
-    for (const item of group.list ?? []) {
-      entries.push({
-        uid: `crops:${item.slug}`,
-        slug: item.slug,
-        webUrl: `${GAMETA_BASE_URL}/th/crops/${item.slug}/`,
-        cat: "crops",
-        groupLabel: cropMeta.group,
-        catLabel: cropMeta.label,
-        emojiName: cropMeta.emojiName,
-        nameTh: item.name,
-        nameEn: enCrops.get(item.slug) ?? "",
-        subGroup: group.head ?? "พืชผล",
-        iconUrl: wikiAssetUrl(item.icon),
-        rarity: "grey",
-        rarityLabel: "พืชผล",
-        price: Number(item.plain ?? 0),
-        priceText: item.top ? `${item.plain}–${item.top}` : String(item.plain ?? 0),
-        badgeText: `เก็บเกี่ยว ${item.harvests ?? 1} ครั้ง`,
-        details: {
-          cropGroup: group.head ?? "พืชผล",
-          harvests: Number(item.harvests ?? 1),
-          level: Number(item.level ?? 0),
-          plainPrice: Number(item.plain ?? 0),
-          topPrice: Number(item.top ?? 0),
-        },
-      });
-    }
-  }
-
-  // 3. Flowers
-  const flowerMeta = catMetaById.get("flowers");
-  let flowerIdx = 0;
-  for (const group of thDatasets.flowers?.groups ?? []) {
-    for (const item of group.list ?? []) {
-      flowerIdx += 1;
-      const { rarity, rarityLabel } = normalizeRarity(item.tag);
-      const dyeList = Array.isArray(item.dye) ? item.dye : [];
-      const firstDye = dyeList[0]?.name ?? "";
-
-      entries.push({
-        uid: `flowers:${group.key}-${flowerIdx}`,
-        slug: group.key,
-        webUrl: `${GAMETA_BASE_URL}/th/flowers/${group.key}/`,
-        cat: "flowers",
-        groupLabel: flowerMeta.group,
-        catLabel: flowerMeta.label,
-        emojiName: flowerMeta.emojiName,
-        nameTh: item.name,
-        nameEn: group.key ? group.key.replace(/-/g, " ") : "",
-        subGroup: group.head ?? "ดอกไม้",
-        iconUrl: wikiAssetUrl(item.icon),
-        rarity,
-        rarityLabel,
-        price: Number(item.sell ?? 0),
-        priceText: Number(item.sell ?? 0) > 0 ? String(item.sell) : "",
-        badgeText: firstDye ? `สี${firstDye.replace(/^สี/, "")}` : group.head ?? "ดอกไม้",
-        details: {
-          species: group.head ?? "ดอกไม้",
-          sell: Number(item.sell ?? 0),
-          need: Number(item.need ?? 0),
-          dye: dyeList,
-          crown: item.crown ?? null,
-        },
-      });
-    }
-  }
-
-  // 4. Recipes
-  const enRecipes = buildNameLookup(enDatasets.recipes, (d) =>
-    (d?.cards ?? []).map((c) => [c.slug, c.name]),
-  );
-  const recipeGroupLabels = new Map(
-    (thDatasets.recipes?.groups ?? []).map((g) => [g.slug ?? g.key, g.name ?? g.head]),
-  );
-  const recipeMeta = catMetaById.get("recipes");
-  for (const card of thDatasets.recipes?.cards ?? []) {
-    const ings = Array.isArray(card.ings) ? card.ings : [];
-    const rankNum = Number(card.rank ?? 1);
-    const rarity = rankNum >= 4 ? "gold" : rankNum === 3 ? "purple" : rankNum === 2 ? "blue" : "grey";
-
-    entries.push({
-      uid: `recipes:${card.slug}`,
-      slug: card.slug,
-      webUrl: `${GAMETA_BASE_URL}/th/recipes/${card.slug}/`,
-      cat: "recipes",
-      groupLabel: recipeMeta.group,
-      catLabel: recipeMeta.label,
-      emojiName: recipeMeta.emojiName,
-      nameTh: card.name,
-      nameEn: enRecipes.get(card.slug) ?? "",
-      subGroup: card.type || recipeGroupLabels.get(card.group) || "สูตรอาหาร",
-      iconUrl: wikiAssetUrl(card.pic),
-      rarity,
-      rarityLabel: `ระดับ ${rankNum}`,
-      price: 0,
-      priceText: card.cookware ? card.cookware.replace("หม้อปรุงอาหาร", "หม้อปรุง") : `ระดับ ${rankNum}`,
-      badgeText: `${ings.length} วัตถุดิบ`,
-      details: {
-        dishType: card.type ?? "-",
-        cookware: card.cookware ?? "-",
-        rank: rankNum,
-        chef: Number(card.chef ?? 0),
-        ings: ings.map((ig) => ({ name: ig.name, n: Number(ig.n ?? 1) })),
-        fx: card.fx ?? null,
-        miracle: card.miracle ?? "",
-      },
-    });
-  }
-
-  // 5. Furniture
-  const enFurn = buildNameLookup(enDatasets.furniture, (d) =>
-    (d?.kinds ?? []).flatMap((k) => (k.list ?? []).map((it) => [it.slug, it.name])),
-  );
-  const furnMeta = catMetaById.get("furniture");
-  const seenFurn = new Set();
-  for (const kind of thDatasets.furniture?.kinds ?? []) {
-    for (const item of kind.list ?? []) {
-      if (seenFurn.has(item.slug)) continue;
-      seenFurn.add(item.slug);
-      const { rarity, rarityLabel } = normalizeRarity(item.tag);
-      const price = Number(item.price ?? 0);
-      const howLabel =
-        item.how === "buy" ? "ซื้อ" : item.how === "craft" ? "คราฟต์" : item.how || "-";
-
-      entries.push({
-        uid: `furniture:${item.slug}`,
-        slug: item.slug,
-        webUrl: `${GAMETA_BASE_URL}/th/furniture/${item.slug}/`,
-        cat: "furniture",
-        groupLabel: furnMeta.group,
-        catLabel: furnMeta.label,
-        emojiName: furnMeta.emojiName,
-        nameTh: item.name,
-        nameEn: enFurn.get(item.slug) ?? "",
-        subGroup: item.kind || kind.name || "เฟอร์นิเจอร์",
-        iconUrl: wikiAssetUrl(item.icon),
-        rarity,
-        rarityLabel,
-        price,
-        priceText: price > 0 ? price.toLocaleString("en-US") : howLabel,
-        badgeText: item.kind || kind.name || "เฟอร์นิเจอร์",
-        details: {
-          kind: item.kind || kind.name || "-",
-          how: howLabel,
-          price,
-          colors: Array.isArray(item.colors) ? item.colors : [],
-          craft: item.craft ?? "",
-          size: item.size ?? null,
-        },
-      });
-    }
-  }
-
-  // 6. Clothes
-  const enClothes = buildNameLookup(enDatasets.clothes, (d) =>
-    (d?.cards ?? []).map((c) => [c.slug, c.name]),
-  );
-  const clothesMeta = catMetaById.get("clothes");
-  for (const card of thDatasets.clothes?.cards ?? []) {
-    const { rarity, rarityLabel } = normalizeRarity(card.tag, card.q);
-    const priceNum = Number.parseInt(String(card.where?.price ?? "0").replace(/,/g, ""), 10) || 0;
-
-    entries.push({
-      uid: `clothes:${card.slug}`,
-      slug: card.slug,
-      webUrl: `${GAMETA_BASE_URL}/th/clothes/${card.slug}/`,
-      cat: "clothes",
-      groupLabel: clothesMeta.group,
-      catLabel: clothesMeta.label,
-      emojiName: clothesMeta.emojiName,
-      nameTh: card.name,
-      nameEn: enClothes.get(card.slug) ?? "",
-      subGroup: card.tab ?? "เสื้อผ้า",
-      iconUrl: wikiAssetUrl(card.pic),
-      rarity,
-      rarityLabel,
-      price: priceNum,
-      priceText: card.where?.price ? String(card.where.price) : card.shop || "-",
-      badgeText: card.tab ?? "เสื้อผ้า",
-      details: {
-        slot: card.tab ?? "-",
-        style: card.style ?? "-",
-        look: card.look ?? "-",
-        shop: card.where?.text || card.shop || "-",
-        price: card.where?.price ?? "",
-        currency: card.where?.cur ?? "",
-        set: card.set ?? "",
-      },
-    });
-  }
-
-  // 7. Outfits
-  const enOutfits = buildNameLookup(enDatasets.outfits, (d) =>
-    (d?.groups ?? []).flatMap((g) => (g.sets ?? []).map((s) => [s.slug, s.name])),
-  );
-  const outfitMeta = catMetaById.get("outfits");
-  for (const group of thDatasets.outfits?.groups ?? []) {
-    for (const set of group.sets ?? []) {
-      const { rarity, rarityLabel } = normalizeRarity(set.tag, set.q);
-      entries.push({
-        uid: `outfits:${set.slug}`,
-        slug: set.slug,
-        webUrl: `${GAMETA_BASE_URL}/th/outfits/${set.slug}/`,
-        cat: "outfits",
-        groupLabel: outfitMeta.group,
-        catLabel: outfitMeta.label,
-        emojiName: outfitMeta.emojiName,
-        nameTh: set.name,
-        nameEn: enOutfits.get(set.slug) ?? "",
-        subGroup: set.where?.text ?? "ชุดแฟชั่น",
-        iconUrl: wikiAssetUrl(set.pic),
-        rarity,
-        rarityLabel,
-        price: 0,
-        priceText: rarityLabel,
-        badgeText: `${set.n ?? (set.find?.length || 0)} ชิ้น`,
-        details: {
-          piecesCount: Number(set.n ?? (set.find?.length || 0)),
-          source: set.where?.text ?? "-",
-          ends: set.ends ?? "",
-          pieces: Array.isArray(set.find) ? set.find : [],
-        },
-      });
-    }
-  }
-
-  // 8. Materials
-  const enMaterials = buildNameLookup(enDatasets.materials, (d) =>
-    (d?.groups ?? []).flatMap((g) => (g.list ?? []).map((m) => [m.slug, m.name])),
-  );
-  const matMeta = catMetaById.get("materials");
-  for (const group of thDatasets.materials?.groups ?? []) {
-    for (const item of group.list ?? []) {
-      entries.push({
-        uid: `materials:${item.slug}`,
-        slug: item.slug,
-        webUrl: "", // Materials live on single /materials/ page; all data already in JSON!
-        cat: "materials",
-        groupLabel: matMeta.group,
-        catLabel: matMeta.label,
-        emojiName: matMeta.emojiName,
-        nameTh: item.name,
-        nameEn: enMaterials.get(item.slug) ?? "",
-        subGroup: group.head ?? "วัสดุ",
-        iconUrl: wikiAssetUrl(item.icon),
-        rarity: "grey",
-        rarityLabel: "วัสดุ",
-        price: Number(item.sell ?? 0),
-        priceText: Number(item.sell ?? 0) > 0 ? String(item.sell) : "",
-        badgeText: (Array.isArray(item.where) && item.where[0]) || group.head || "วัสดุ",
-        details: {
-          desc: item.desc ?? "",
-          sell: Number(item.sell ?? 0),
-          where: Array.isArray(item.where) ? item.where : [group.head ?? "-"],
-          furn: Array.isArray(item.furn) ? item.furn.map((f) => f.name) : [],
-        },
-      });
-    }
-  }
-
-  // Assign stable numeric index to every entry for compact stateless customIds
-  entries.forEach((entry, idx) => {
-    entry.idx = idx;
-  });
-
-  return entries;
 }
 
 function indexEntries(entries, syncedAt, source) {
@@ -768,95 +361,68 @@ export async function getEncyclopediaItemDetail(entry, { forceRefresh = false } 
   return task;
 }
 
-async function fetchLiveEncyclopedia() {
-  if (wikiRefreshPromise) return wikiRefreshPromise;
-
-  wikiRefreshPromise = (async () => {
-    try {
-      const chunks = await discoverWikiChunkMap();
-      const keys = ["fauna", "crops", "flowers", "recipes", "furniture", "clothes", "outfits", "materials"];
-
-      const thDatasets = {};
-      const enDatasets = {};
-
-      await Promise.all(
-        keys.map(async (k) => {
-          const thFile = chunks[`th/${k}.json`];
-          const baseFile = chunks[`${k}.json`];
-          const [thData, baseData] = await Promise.all([
-            thFile ? importJsChunk(thFile) : null,
-            baseFile ? importJsChunk(baseFile).catch(() => null) : null,
-          ]);
-          thDatasets[k] = thData;
-          enDatasets[k] = baseData;
-        }),
-      );
-
-      const entries = normalizeAllEncyclopediaData(thDatasets, enDatasets);
-      const syncedAt = Date.now();
-      const dataset = indexEntries(entries, syncedAt, "live");
-      wikiCache = dataset;
-
-      await mkdir(dirname(WIKI_SNAPSHOT_PATH), { recursive: true });
-      await writeFile(
-        WIKI_SNAPSHOT_PATH,
-        JSON.stringify({ syncedAt, syncedAtIso: new Date(syncedAt).toISOString(), entries }),
-        "utf8",
-      ).catch(() => {});
-
-      return dataset;
-    } finally {
-      wikiRefreshPromise = null;
-    }
-  })();
-
-  return wikiRefreshPromise;
+function isAllowedDetailUrl(value) {
+  if (value === "") return true; // Some records only have local detail metadata.
+  if (typeof value !== "string") return false;
+  try {
+    const base = new URL(GAMETA_BASE_URL);
+    const url = new URL(value);
+    const root = base.pathname.replace(/\/$/, "") + "/";
+    return url.origin === base.origin && url.pathname.startsWith(root)
+      && !url.username && !url.password;
+  } catch {
+    return false;
+  }
 }
+
+function parseEncyclopediaSnapshot(raw) {
+  const parsed = JSON.parse(raw);
+  if (!Array.isArray(parsed?.entries) || !parsed.entries.length
+      || !Number.isFinite(parsed.syncedAt) || parsed.syncedAt <= 0) {
+    throw new Error("Invalid encyclopedia snapshot");
+  }
+  const categories = new Set(WIKI_CATEGORIES.map(({ id }) => id).filter((id) => id !== "all"));
+  const ids = new Set();
+  for (const entry of parsed.entries) {
+    if (!entry || typeof entry.uid !== "string" || !entry.uid || ids.has(entry.uid)
+        || !categories.has(entry.cat) || typeof entry.nameTh !== "string" || !entry.nameTh
+        || !isAllowedDetailUrl(entry.webUrl)) {
+      throw new Error("Invalid encyclopedia snapshot entry");
+    }
+    ids.add(entry.uid);
+  }
+  return indexEntries(parsed.entries, parsed.syncedAt, "snapshot");
+}
+
+export function createEncyclopediaSnapshotLoader(
+  readSnapshot = () => readFile(WIKI_SNAPSHOT_PATH, "utf8"),
+) {
+  let cached = null;
+  let pending = null;
+  return async function getSnapshot({ forceRefresh = false } = {}) {
+    if (!forceRefresh && cached) return cached;
+    if (!pending) {
+      pending = Promise.resolve()
+        .then(readSnapshot)
+        .then(parseEncyclopediaSnapshot)
+        .then((dataset) => { cached = dataset; return dataset; })
+        .catch((cause) => {
+          throw new Error("ไม่พบหรืออ่าน data/encyclopedia-snapshot.json ไม่ได้", { cause });
+        })
+        .finally(() => { pending = null; });
+    }
+    return pending;
+  };
+}
+
+// Read local JSON only. Refresh rereads the file; it does not fetch or execute site code.
+export const getEncyclopediaData = createEncyclopediaSnapshotLoader();
 
 export async function loadEncyclopediaSnapshotSafe() {
   try {
-    const raw = await readFile(WIKI_SNAPSHOT_PATH, "utf8");
-    const parsed = JSON.parse(raw);
-    if (Array.isArray(parsed?.entries) && parsed.entries.length > 0 && parsed.entries[0]?.webUrl !== undefined) {
-      return indexEntries(parsed.entries, parsed.syncedAt ?? Date.now(), "snapshot");
-    }
+    return await getEncyclopediaData({ forceRefresh: true });
   } catch {
-    // Snapshot absent or older schema -> rebuild live
-  }
-  return null;
-}
-
-export async function getEncyclopediaData({ forceRefresh = false } = {}) {
-  const now = Date.now();
-
-  if (!forceRefresh && wikiCache) {
-    if (now - wikiCache.syncedAt >= WIKI_TTL_MS) {
-      void fetchLiveEncyclopedia().catch(() => {});
-    }
-    return wikiCache;
-  }
-
-  if (!forceRefresh) {
-    const snap = await loadEncyclopediaSnapshotSafe();
-    if (snap) {
-      wikiCache = snap;
-      if (now - snap.syncedAt >= WIKI_TTL_MS) {
-        void fetchLiveEncyclopedia().catch(() => {});
-      }
-      return snap;
-    }
-  }
-
-  try {
-    return await fetchLiveEncyclopedia();
-  } catch (error) {
-    if (wikiCache) return wikiCache;
-    const snap = await loadEncyclopediaSnapshotSafe();
-    if (snap) {
-      wikiCache = snap;
-      return snap;
-    }
-    throw error;
+    return null;
   }
 }
 
