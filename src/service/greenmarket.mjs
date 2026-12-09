@@ -277,8 +277,8 @@ async function refreshAsiaLive(forceDict = false) {
     try {
       const dict = await getDictionary(forceDict);
       const payload = await fetchJson(`${PLANETS_API_URL}?server=asia`);
-      const rawPlanets = Array.isArray(payload?.planets) ? payload.planets : [];
-      const dataset = buildAsiaDataset(rawPlanets, dict, Date.now(), "live");
+      if (!Array.isArray(payload?.planets)) throw new Error("Invalid ASIA market response");
+      const dataset = buildAsiaDataset(payload.planets, dict, Date.now(), "live");
       asiaCache = dataset;
       return dataset;
     } finally {
@@ -288,6 +288,35 @@ async function refreshAsiaLive(forceDict = false) {
 
   return asiaRefreshPromise;
 }
+
+// Confirm against the latest live list, never against an older cache/snapshot.
+export function getLiveAsiaMarketData() {
+  return refreshAsiaLive(false);
+}
+
+export function resolveMarketPlanetCopy(dataset, cropId, requestedCode) {
+  if (dataset?.source !== "live" || !requestedCode) return null;
+  const crop = dataset.bestThree.find((entry) => entry.cropId === cropId);
+  if (!crop) return null;
+  const selected = dataset.openPlanets.find((p) =>
+    p.code === requestedCode && p.crops.some((price) => price.item_id === cropId),
+  );
+  const planet = selected ?? crop.bestPlanet;
+  if (!planet) return null;
+  return { crop, planet, price: getPlanetCropPrice(planet, cropId), replaced: !selected };
+}
+
+export function resolveGlennPlanetCopy(dataset, itemId, requestedCode) {
+  if (dataset?.source !== "live" || !requestedCode) return null;
+  const item = dataset.glenn.itemById.get(itemId);
+  if (!item) return null;
+  const available = (p) => p.stock === null || p.stock > 0;
+  const selected = item.planets.find((p) => p.code === requestedCode && available(p));
+  const planet = selected ?? item.planets.find((p) => p.stock > 0) ?? item.planets.find(available);
+  if (!planet) return null;
+  return { item, planet, replaced: !selected };
+}
+
 
 /**
  * Stale-while-revalidate fetcher:
