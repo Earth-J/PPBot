@@ -624,7 +624,7 @@ export async function renderGlennGridImage(pageItems, cacheSignature = "") {
 
     // Bold Thai item name
     const nameY = artY + artH + 28;
-    ctx.fillStyle = "#1E1D19";
+    ctx.fillStyle = "#34312A";
     ctx.font = `700 22px ${FONT_BOLD}`;
     ctx.textAlign = "left";
     ctx.textBaseline = "middle";
@@ -635,7 +635,7 @@ export async function renderGlennGridImage(pageItems, cacheSignature = "") {
     const bottomY = y + cardH - 34;
     drawImageContain(ctx, doughImg, x + 18, bottomY - 14, 28, 28);
 
-    ctx.fillStyle = "#4B473C";
+    ctx.fillStyle = "#4B4230";
     ctx.font = `700 22px ${FONT_BOLD}`;
     ctx.textAlign = "left";
     ctx.fillText(item.price.toLocaleString("en-US"), x + 52, bottomY + 1);
@@ -716,7 +716,7 @@ export async function renderGlennItemDetailImage(item, dataset) {
   ctx.fillText(catText, infoX + catW / 2, 60);
 
   // Thai Name
-  ctx.fillStyle = "#1E1D19";
+  ctx.fillStyle = "#34312A";
   ctx.font = `700 34px ${FONT_BOLD}`;
   ctx.textAlign = "left";
   ctx.fillText(truncateText(ctx, item.nameTh, maxTextW), infoX, 108);
@@ -731,7 +731,7 @@ export async function renderGlennItemDetailImage(item, dataset) {
   // Price + planet count pill
   const rowY = 194;
   drawImageContain(ctx, doughImg, infoX, rowY - 17, 34, 34);
-  ctx.fillStyle = "#2E2B22";
+  ctx.fillStyle = "#34312A";
   ctx.font = `700 30px ${FONT_BOLD}`;
   ctx.fillText(item.price.toLocaleString("en-US"), infoX + 42, rowY + 1);
 
@@ -910,7 +910,7 @@ export async function renderEncyclopediaGridImage(pageItems) {
 
     // Bold Thai name
     const nameY = artY + artH + 28;
-    ctx.fillStyle = "#1E1D19";
+    ctx.fillStyle = "#34312A";
     ctx.font = `700 21px ${FONT_BOLD}`;
     ctx.textAlign = "left";
     ctx.textBaseline = "middle";
@@ -927,7 +927,7 @@ export async function renderEncyclopediaGridImage(pageItems) {
 
     if (entry.price > 0) {
       drawImageContain(ctx, doughImg, x + 18, bottomY - 13, 26, 26);
-      ctx.fillStyle = "#4B473C";
+      ctx.fillStyle = "#4B4230";
       ctx.font = `700 20px ${FONT_BOLD}`;
       ctx.textAlign = "left";
       ctx.fillText(truncateText(ctx, entry.priceText, pillX - (x + 52) - 8), x + 48, bottomY + 1);
@@ -1029,7 +1029,7 @@ export async function renderEncyclopediaDetailImage(entry) {
   ctx.fillText(truncateText(ctx, crumbText, crumbW - 16), infoX + crumbW / 2, 58);
 
   // Bold Thai Title
-  ctx.fillStyle = "#1E1D19";
+  ctx.fillStyle = "#34312A";
   ctx.font = `700 32px ${FONT_BOLD}`;
   ctx.textAlign = "left";
   ctx.fillText(truncateText(ctx, entry.nameTh, maxW), infoX, 102);
@@ -1055,24 +1055,24 @@ export async function renderEncyclopediaDetailImage(entry) {
   curY += 24;
 
   const drawLabelValue = (label, value, yPos) => {
-    ctx.fillStyle = "#7B7562";
+    ctx.fillStyle = "#6F6A58";
     ctx.font = `700 18px ${FONT_BOLD}`;
     ctx.textAlign = "left";
     ctx.fillText(label, infoX, yPos);
     const labelW = ctx.measureText(label).width + 12;
-    ctx.fillStyle = "#22201A";
+    ctx.fillStyle = "#34312A";
     ctx.font = `700 19px ${FONT_BOLD}`;
     ctx.fillText(truncateText(ctx, value, maxW - labelW), infoX + labelW, yPos);
   };
 
   const drawPriceRow = (label, textVal, yPos) => {
-    ctx.fillStyle = "#7B7562";
+    ctx.fillStyle = "#6F6A58";
     ctx.font = `700 18px ${FONT_BOLD}`;
     ctx.textAlign = "left";
     ctx.fillText(label, infoX, yPos);
     const lw = ctx.measureText(label).width + 10;
     drawImageContain(ctx, doughImg, infoX + lw, yPos - 14, 28, 28);
-    ctx.fillStyle = "#22201A";
+    ctx.fillStyle = "#34312A";
     ctx.font = `700 22px ${FONT_BOLD}`;
     ctx.fillText(textVal, infoX + lw + 34, yPos + 1);
   };
@@ -1086,7 +1086,7 @@ export async function renderEncyclopediaDetailImage(entry) {
     curY += 40;
 
     // 4 Season pills
-    ctx.fillStyle = "#7B7562";
+    ctx.fillStyle = "#6F6A58";
     ctx.font = `700 18px ${FONT_BOLD}`;
     ctx.textAlign = "left";
     ctx.fillText("ฤดูกาล:", infoX, curY);
@@ -1122,7 +1122,7 @@ export async function renderEncyclopediaDetailImage(entry) {
       curY += 40;
     }
     if (Array.isArray(d.dye) && d.dye.length > 0) {
-      ctx.fillStyle = "#7B7562";
+      ctx.fillStyle = "#6F6A58";
       ctx.font = `700 18px ${FONT_BOLD}`;
       ctx.textAlign = "left";
       ctx.fillText("ย้อมผม:", infoX, curY);
@@ -1135,7 +1135,7 @@ export async function renderEncyclopediaDetailImage(entry) {
         ctx.strokeStyle = "#B8B3A0";
         ctx.lineWidth = 1.2;
         ctx.stroke();
-        ctx.fillStyle = "#22201A";
+        ctx.fillStyle = "#34312A";
         ctx.font = `700 17px ${FONT_BOLD}`;
         ctx.textAlign = "left";
         ctx.fillText(dye.name, dx + 24, curY + 1);
@@ -1148,12 +1148,12 @@ export async function renderEncyclopediaDetailImage(entry) {
     drawLabelValue("ภาชนะปรุง:", `${d.cookware || "-"}  •  ${d.dishType || "-"}`, curY);
     curY += 36;
     const ingText = (d.ings ?? []).map((ig) => `${ig.name} ×${ig.n}`).join("   •   ") || "-";
-    ctx.fillStyle = "#7B7562";
+    ctx.fillStyle = "#6F6A58";
     ctx.font = `700 18px ${FONT_BOLD}`;
     ctx.textAlign = "left";
     ctx.fillText("วัตถุดิบ:", infoX, curY);
     curY += 28;
-    ctx.fillStyle = "#22201A";
+    ctx.fillStyle = "#34312A";
     ctx.font = `700 18px ${FONT_BOLD}`;
     for (const line of wrapThaiLines(ctx, ingText, maxW, 3)) {
       ctx.fillText(line, infoX, curY);
@@ -1197,11 +1197,11 @@ export async function renderEncyclopediaDetailImage(entry) {
     );
     curY += 34;
     if (Array.isArray(d.pieces) && d.pieces.length > 0) {
-      ctx.fillStyle = "#7B7562";
+      ctx.fillStyle = "#6F6A58";
       ctx.font = `700 17px ${FONT_BOLD}`;
       ctx.fillText("ชิ้นส่วนในชุด:", infoX, curY);
       curY += 26;
-      ctx.fillStyle = "#22201A";
+      ctx.fillStyle = "#34312A";
       ctx.font = `400 17px ${FONT_REGULAR}`;
       for (const line of wrapThaiLines(ctx, d.pieces.join(" • "), maxW, 3)) {
         ctx.fillText(line, infoX, curY);
@@ -1216,7 +1216,7 @@ export async function renderEncyclopediaDetailImage(entry) {
       curY += 36;
     }
     if (d.desc) {
-      ctx.fillStyle = "#4A463B";
+      ctx.fillStyle = "#4B4230";
       ctx.font = `400 17px ${FONT_REGULAR}`;
       for (const line of wrapThaiLines(ctx, d.desc, maxW, 3)) {
         ctx.fillText(line, infoX, curY);
