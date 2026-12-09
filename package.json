@@ -1,0 +1,21 @@
+{
+  "name": "petit-planet-greenmarket-bot",
+  "version": "2.1.0",
+  "description": "Discord Components V2 image-first bot for Petit Planet ASIA Green Market & Glenn's Goods (gameta.gg)",
+  "type": "module",
+  "main": "src/index.mjs",
+  "scripts": {
+    "start": "node src/index.mjs",
+    "deploy": "node src/deploy-commands.mjs",
+    "sync": "node scripts/sync-data.mjs",
+    "sync-emojis": "node scripts/sync-emojis.mjs",
+    "sync-item-emojis": "node scripts/sync-emojis.mjs --all-items",
+    "test": "node scripts/verify-bot.mjs"
+  },
+  "dependencies": {
+    "@napi-rs/canvas": "^0.1.96",
+    "discord.js": "^14.28.1",
+    "dotenv": "^16.4.7",
+    "playwright-core": "^1.65.2"
+  }
+}
