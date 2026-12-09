@@ -18,6 +18,9 @@ import {
   getAsiaMarketData,
   queryGlennItems,
   startMarketAutoRefresh,
+  getLiveAsiaMarketData,
+  resolveMarketPlanetCopy,
+  resolveGlennPlanetCopy,
 } from "./service/greenmarket.mjs";
 import {
   AUTO_DELETE_SECONDS,
@@ -561,6 +564,65 @@ async function handleButtonInteraction(interaction) {
   }
 }
 
+async function replyToPlanetCopy(interaction, request) {
+  // A live market check can outlast Discord's initial response window.
+  await interaction.deferReply({ flags: MessageFlags.Ephemeral });
+
+  const send = async (payload) => {
+    const { flags, ...body } = payload;
+    const reply = await interaction.editReply({
+      ...body,
+      flags: flags & MessageFlags.IsComponentsV2,
+    });
+    touchAutoDelete(reply.id, () => interaction.deleteReply());
+  };
+
+  let dataset;
+  try {
+    dataset = await getLiveAsiaMarketData();
+  } catch {
+    await send(buildErrorPayload("เช็กข้อมูลตลาดล่าสุดไม่สำเร็จ จึงยังไม่ส่งรหัสเก่าให้ ลองกดคัดลอกอีกครั้งสักครู่ครับ"));
+    return;
+  }
+
+  const dough = getCustomEmojiText("pp_dough");
+  const money = dough ? `${dough} ` : "";
+  const backup = "รหัสสำรอง (ดาวเดิมใช้ไม่ได้ตามข้อมูลล่าสุด) • ";
+
+  if (request.kind === "market") {
+    const match = resolveMarketPlanetCopy(dataset, request.itemId, request.code);
+    if (!match) {
+      await send(buildErrorPayload("ไม่พบดาวสำหรับพืชนี้ในข้อมูลล่าสุด ลองกด **รีเฟรช** ใน /ตลาดสด อีกครั้งครับ"));
+      return;
+    }
+    const { crop, planet, price, replaced } = match;
+    const cropEmoji = getCustomEmojiText(crop.emojiName);
+    const pct = price.pct > 0 ? `+${price.pct}%` : `${price.pct}%`;
+    await send(buildCopyPlanetCodePayload({
+      code: planet.code,
+      title: `${replaced ? backup : ""}${cropEmoji ? `${cropEmoji} ` : ""}${crop.nameTh}`,
+      detailLine: `${money}**${price.coin.toLocaleString("en-US")}** (${pct})`,
+      resetUnix: planet.resetPricesAt ?? dataset.resetPricesAt,
+    }));
+    return;
+  }
+
+  const match = resolveGlennPlanetCopy(dataset, request.itemId, request.code);
+  if (!match) {
+    await send(buildErrorPayload("ไม่พบดาวอื่นที่ลงขายสินค้านี้ในข้อมูลล่าสุด ลองเปิด /ร้านของเกล็น ใหม่อีกครั้งครับ"));
+    return;
+  }
+  const { item, planet, replaced } = match;
+  const emoji = getItemEmojiText(item.id);
+  const stock = planet.stock === null ? " • ไม่ทราบสต็อก" : ` • เหลือ ${planet.stock} ชิ้น`;
+  await send(buildCopyPlanetCodePayload({
+    code: planet.code,
+    title: `${replaced ? backup : ""}${emoji ? `${emoji} ` : ""}${item.nameTh}`,
+    detailLine: `${money}**${planet.price.toLocaleString("en-US")}**${stock}${planet.hot ? " • HOT" : ""}`,
+    resetUnix: planet.resetGlennAt ?? dataset.resetGlennAt,
+  }));
+}
+
 async function handleSelectMenuInteraction(interaction) {
   const parsed = decodeCustomId(interaction.customId);
   if (!parsed) return;
@@ -569,45 +631,17 @@ async function handleSelectMenuInteraction(interaction) {
   clearAutoDelete(messageId);
   if (messageId && closedMessages.has(messageId)) return;
   const selectedValue = interaction.values[0];
-  const doughEmoji = getCustomEmojiText("pp_dough");
 
-  // Green Market Copy Planet ID dropdown
-  if (parsed.ns === "gm" && parsed.action === "copy") {
+  // Both copy menus recheck the selected item against a fresh ASIA market list.
+  if (parsed.action === "copy" && (parsed.ns === "gm" || parsed.ns === "gli")) {
     if (interaction.message?.deletable) {
       touchAutoDelete(messageId, () => interaction.message.delete());
     }
-
-    const [cropIdStr, code] = String(selectedValue).split(":");
-    const cropId = Number(cropIdStr);
-    const dataset = await getAsiaMarketData();
-    const entry = dataset.bestThree.find((b) => b.cropId === cropId);
-    const planet =
-      dataset.openPlanets.find((p) => p.code === code) ?? entry?.bestPlanet;
-
-    if (!planet) {
-      await interaction.reply(
-        buildErrorPayload("ไม่พบรหัสดาวนี้แล้ว กรุณากด **รีเฟรชราคา** เพื่อโหลดรอบล่าสุด"),
-      );
-      return;
-    }
-
-    const cropEmoji = entry ? getCustomEmojiText(entry.emojiName) : "";
-    const pctText =
-      entry && entry.bestPrice.pct > 0
-        ? `+${entry.bestPrice.pct}%`
-        : `${entry?.bestPrice.pct ?? 0}%`;
-
-    const res = await interaction.reply({
-      ...buildCopyPlanetCodePayload({
-        code: planet.code,
-        title: `${cropEmoji ? `${cropEmoji} ` : ""}${entry?.nameTh ?? "ตลาดสด"}`,
-        detailLine: `${doughEmoji ? `${doughEmoji} ` : ""}**${entry?.bestPrice.coin ?? "-"}** (${pctText})`,
-        resetUnix: planet.resetPricesAt ?? dataset.resetPricesAt,
-      }),
-      withResponse: true,
-    });
-    const copyMsgId = res?.resource?.message?.id ?? `copy_${interaction.id}`;
-    touchAutoDelete(copyMsgId, () => interaction.deleteReply());
+    const [cropId, cropCode] = String(selectedValue ?? "").split(":");
+    const request = parsed.ns === "gm"
+      ? { kind: "market", itemId: Number(cropId), code: cropCode }
+      : { kind: "glenn", itemId: parsed.itemId, code: String(selectedValue ?? "") };
+    await replyToPlanetCopy(interaction, request);
     return;
   }
 
@@ -632,37 +666,6 @@ async function handleSelectMenuInteraction(interaction) {
       }),
     );
     touchAutoDelete(messageId, () => deleteInteractionMessage(interaction));
-    return;
-  }
-
-  // Glenn's Goods Item Detail -> Copy Planet ID dropdown
-  if (parsed.ns === "gli" && parsed.action === "copy") {
-    if (interaction.message?.deletable) {
-      touchAutoDelete(messageId, () => interaction.message.delete());
-    }
-
-    const code = String(selectedValue);
-    const dataset = await getAsiaMarketData();
-    const item = dataset.glenn.itemById.get(parsed.itemId);
-    const planetEntry = item?.planets.find((p) => p.code === code);
-    const itemEmoji = item ? getItemEmojiText(item.id) : "";
-    const stockText =
-      planetEntry && planetEntry.stock !== null
-        ? ` • เหลือ ${planetEntry.stock} ชิ้น`
-        : "";
-    const hotText = planetEntry?.hot ? " • HOT" : "";
-
-    const res = await interaction.reply({
-      ...buildCopyPlanetCodePayload({
-        code,
-        title: `${itemEmoji ? `${itemEmoji} ` : ""}${item?.nameTh ?? "ร้านของเกล็น"}`,
-        detailLine: `${doughEmoji ? `${doughEmoji} ` : ""}**${(planetEntry?.price ?? item?.price ?? 0).toLocaleString("en-US")}**${stockText}${hotText}`,
-        resetUnix: planetEntry?.resetGlennAt ?? dataset.resetGlennAt,
-      }),
-      withResponse: true,
-    });
-    const copyMsgId = res?.resource?.message?.id ?? `copy_${interaction.id}`;
-    touchAutoDelete(copyMsgId, () => interaction.deleteReply());
     return;
   }
 
