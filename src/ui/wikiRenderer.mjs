@@ -25,7 +25,7 @@ const RARITY_STYLES = {
 };
 
 const TIME_BADGE_STYLES = {
-  day: { bg: "#F0C865", fg: "#2E2818", border: "#DFB247" },     // Warm sunlit gold (sun icon pops!)
+  day: { bg: "#F0C865", fg: "#4B4230", border: "#DFB247" },     // Warm sunlit gold (sun icon pops!)
   night: { bg: "#C6D5F7", fg: "#1D2747", border: "#9FB6EB" },   // Cool moonlit periwinkle (dark moon icon pops!)
   all: { bg: "#49473D", fg: "#FFFFFF", border: "#3A3830" },     // Clean charcoal-olive (gold 24h icon pops!)
   inactive: { bg: "#E1DCC4", fg: "#8C866F", border: "#D5CFB5" },
@@ -153,7 +153,7 @@ export async function renderWikiHomeImage(wikiDataset) {
 
   // Top Header
   drawImageContain(ctx, bookImg, padX, 24, 46, 46);
-  ctx.fillStyle = "#2A2720";
+  ctx.fillStyle = "#34312A";
   ctx.font = `700 30px ${FONT_BOLD}`;
   ctx.textAlign = "left";
   ctx.textBaseline = "middle";
@@ -201,7 +201,7 @@ export async function renderWikiHomeImage(wikiDataset) {
     drawImageContain(ctx, groupImgs[i], iconX + 10, iconY + 10, iconBoxSize - 20, iconBoxSize - 20);
 
     // Group Title
-    ctx.fillStyle = "#1E1D19";
+    ctx.fillStyle = "#34312A";
     ctx.font = `700 24px ${FONT_BOLD}`;
     ctx.textAlign = "left";
     ctx.textBaseline = "middle";
@@ -345,7 +345,7 @@ export async function renderWikiGridImage(pageItems) {
 
     // Bold Thai name
     const nameY = artY + artH + 28;
-    ctx.fillStyle = "#1E1D19";
+    ctx.fillStyle = "#34312A";
     ctx.font = `700 21px ${FONT_BOLD}`;
     ctx.textAlign = "left";
     ctx.textBaseline = "middle";
@@ -359,7 +359,7 @@ export async function renderWikiGridImage(pageItems) {
       // Price on left + highlighted Day/Night/All-Day badge with web icon on right!
       if (entry.price > 0) {
         drawImageContain(ctx, doughImg, x + 18, bottomY - 13, 26, 26);
-        ctx.fillStyle = "#4B473C";
+        ctx.fillStyle = "#4B4230";
         ctx.font = `700 20px ${FONT_BOLD}`;
         ctx.textAlign = "left";
         ctx.fillText(entry.priceText, x + 48, bottomY + 1);
@@ -389,7 +389,7 @@ export async function renderWikiGridImage(pageItems) {
 
       if (entry.price > 0) {
         drawImageContain(ctx, doughImg, x + 18, bottomY - 13, 26, 26);
-        ctx.fillStyle = "#4B473C";
+        ctx.fillStyle = "#4B4230";
         ctx.font = `700 20px ${FONT_BOLD}`;
         ctx.textAlign = "left";
         ctx.fillText(truncateText(ctx, entry.priceText, pillX - (x + 52) - 8), x + 48, bottomY + 1);
@@ -442,7 +442,7 @@ function drawSectionBandHeader(ctx, { x, y, w, itemImg, title, pageBadge }) {
   ctx.fillText(pageBadge, badgeX + badgeW / 2, y + 30);
 
   // Section Title
-  ctx.fillStyle = "#2A271F";
+  ctx.fillStyle = "#34312A";
   ctx.font = `700 23px ${FONT_BOLD}`;
   ctx.textAlign = "left";
   ctx.fillText(truncateText(ctx, title, badgeX - (x + 64) - 12), x + 64, y + 30);
@@ -604,7 +604,7 @@ export async function renderWikiDetailPageImage(entry, detailDoc, pageIndex = 0)
     ctx.fillText(pageBadge, width - 38 - pbW / 2, 56);
 
     // Bold Thai Title
-    ctx.fillStyle = "#1E1D19";
+    ctx.fillStyle = "#34312A";
     ctx.font = `700 32px ${FONT_BOLD}`;
     ctx.textAlign = "left";
     ctx.fillText(truncateText(ctx, entry.nameTh, maxW), infoX, 100);
@@ -620,7 +620,7 @@ export async function renderWikiDetailPageImage(entry, detailDoc, pageIndex = 0)
     // Price / quick summary chip bar
     if (entry.price > 0) {
       drawImageContain(ctx, doughImg, infoX, curY, 26, 26);
-      ctx.fillStyle = "#2E2B22";
+      ctx.fillStyle = "#34312A";
       ctx.font = `700 22px ${FONT_BOLD}`;
       ctx.fillText(`${entry.priceText} เงินโด`, infoX + 34, curY + 14);
       curY += 38;
@@ -648,7 +648,7 @@ export async function renderWikiDetailPageImage(entry, detailDoc, pageIndex = 0)
     if (paras.length > 0) {
       for (let pIdx = 0; pIdx < paras.length && curY < maxBottom - 20; pIdx += 1) {
         const isFirst = pIdx === 0;
-        ctx.fillStyle = isFirst ? "#2A2720" : "#5F5A4A";
+        ctx.fillStyle = isFirst ? "#34312A" : "#6F6A58";
         ctx.font = `${isFirst ? "400 18px" : "400 16px"} ${FONT_REGULAR}`;
         const maxLinesForPara = isFirst ? 4 : 3;
         const lines = wrapThaiText(ctx, paras[pIdx], maxW, maxLinesForPara);
@@ -665,11 +665,11 @@ export async function renderWikiDetailPageImage(entry, detailDoc, pageIndex = 0)
     if (Array.isArray(page?.facts) && page.facts.length > 0 && curY < maxBottom - 26) {
       for (const f of page.facts) {
         if (curY > maxBottom) break;
-        ctx.fillStyle = "#7A7460";
+        ctx.fillStyle = "#6F6A58";
         ctx.font = `700 16px ${FONT_BOLD}`;
         ctx.fillText(`${f.k}:`, infoX, curY);
         const kw = ctx.measureText(`${f.k}:`).width + 10;
-        ctx.fillStyle = "#22201A";
+        ctx.fillStyle = "#34312A";
         ctx.font = `700 16px ${FONT_BOLD}`;
         ctx.fillText(truncateText(ctx, f.v, maxW - kw), infoX + kw, curY);
         curY += 26;
@@ -729,7 +729,7 @@ export async function renderWikiDetailPageImage(entry, detailDoc, pageIndex = 0)
       const { k, v } = rows[i];
 
       // Key label left
-      ctx.fillStyle = "#7A7460";
+      ctx.fillStyle = "#6F6A58";
       ctx.font = `700 18px ${FONT_BOLD}`;
       ctx.textAlign = "left";
       ctx.textBaseline = "middle";
@@ -755,11 +755,11 @@ export async function renderWikiDetailPageImage(entry, detailDoc, pageIndex = 0)
         });
       } else if (k.includes("ราคา") && /\d/.test(v)) {
         drawImageContain(ctx, doughImg, valX, y + (rowH - 24) / 2, 24, 24);
-        ctx.fillStyle = "#22201A";
+        ctx.fillStyle = "#34312A";
         ctx.font = `700 20px ${FONT_BOLD}`;
         ctx.fillText(truncateText(ctx, v, maxValW - 32), valX + 32, y + rowH / 2);
       } else {
-        ctx.fillStyle = "#22201A";
+        ctx.fillStyle = "#34312A";
         ctx.font = `700 19px ${FONT_BOLD}`;
         ctx.fillText(truncateText(ctx, v, maxValW), valX, y + rowH / 2);
       }
@@ -834,7 +834,7 @@ export async function renderWikiDetailPageImage(entry, detailDoc, pageIndex = 0)
       ctx.fillText(String(t.num), cx, cy + 1);
 
       // Quest text
-      ctx.fillStyle = "#26231B";
+      ctx.fillStyle = "#34312A";
       ctx.font = `700 20px ${FONT_BOLD}`;
       ctx.textAlign = "left";
       ctx.fillText(truncateText(ctx, t.text, bw - 84), bx + 68, cy + 1);
@@ -901,7 +901,7 @@ export async function renderWikiDetailPageImage(entry, detailDoc, pageIndex = 0)
         ctx.fillStyle = "#F7F4E6";
         ctx.fill();
       }
-      ctx.fillStyle = "#24211A";
+      ctx.fillStyle = "#34312A";
       ctx.font = `400 16px ${FONT_REGULAR}`;
       ctx.textAlign = "left";
       ctx.textBaseline = "middle";
@@ -963,7 +963,7 @@ export async function renderWikiDetailPageImage(entry, detailDoc, pageIndex = 0)
     ctx.fillStyle = "#F7F4E6";
     ctx.fill();
 
-    ctx.fillStyle = "#26231B";
+    ctx.fillStyle = "#34312A";
     ctx.font = `400 18px ${FONT_REGULAR}`;
     ctx.textAlign = "left";
     ctx.textBaseline = "middle";
